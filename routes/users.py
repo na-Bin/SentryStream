@@ -45,10 +45,28 @@ def index():
         if role_filter:
             query = query.join(Role).filter(Role.name == role_filter)
         
-        # Paginate
-        users = query.order_by(User.created_at).paginate(
-            page=page, per_page=20, error_out=False
-        )
+        # Paginate - Handle PostgreSQL compatibility  
+        try:
+            ordered_query = query.order_by(User.created_at)
+            total = ordered_query.count()
+            users = ordered_query.offset((page - 1) * 20).limit(20).all()
+            
+            # Create a simple pagination-like object
+            class SimplePagination:
+                def __init__(self, items, page, per_page, total):
+                    self.items = items
+                    self.page = page
+                    self.per_page = per_page
+                    self.total = total
+                    self.has_prev = page > 1
+                    self.has_next = (page - 1) * per_page + len(items) < total
+                    self.prev_num = page - 1 if self.has_prev else None
+                    self.next_num = page + 1 if self.has_next else None
+            
+            users = SimplePagination(users, page, 20, total)
+        except Exception as e:
+            print(f"Error paginating users: {e}")
+            users = SimplePagination([], 1, 20, 0)
         
         # Get all roles for filter dropdown
         roles = Role.query.all()

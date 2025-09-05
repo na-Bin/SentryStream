@@ -44,32 +44,54 @@ def index():
         stats['open_alerts'] = Alert.query.filter_by(status='open').count()
         stats['critical_alerts'] = Alert.query.filter_by(status='open', severity='critical').count()
         
-        # Hourly log data for last 24 hours
-        hourly_logs = db.session.query(
-            func.strftime('%H', LogEntry.created_at).label('hour'),
-            func.count(LogEntry.id).label('count')
-        ).filter(
-            LogEntry.created_at >= yesterday
-        ).group_by(
-            func.strftime('%H', LogEntry.created_at)
-        ).all()
+        # Hourly log data for last 24 hours - PostgreSQL compatible
+        try:
+            hourly_logs = db.session.query(
+                func.extract('hour', LogEntry.created_at).label('hour'),
+                func.count(LogEntry.id).label('count')
+            ).filter(
+                LogEntry.created_at >= yesterday
+            ).group_by(
+                func.extract('hour', LogEntry.created_at)
+            ).all()
+            # Convert to list of lists for JSON serialization
+            hourly_logs = [[str(int(hour)), count] for hour, count in hourly_logs]
+        except Exception as e:
+            print(f"Error getting hourly logs: {e}")
+            hourly_logs = []
         
         # Anomaly distribution by algorithm
-        anomaly_distribution = db.session.query(
-            Anomaly.algorithm,
-            func.count(Anomaly.id).label('count')
-        ).group_by(Anomaly.algorithm).all()
+        try:
+            anomaly_distribution = db.session.query(
+                Anomaly.algorithm,
+                func.count(Anomaly.id).label('count')
+            ).group_by(Anomaly.algorithm).all()
+            # Convert to list of lists for JSON serialization
+            anomaly_distribution = [[algorithm or 'Unknown', count] for algorithm, count in anomaly_distribution]
+        except Exception as e:
+            print(f"Error getting anomaly distribution: {e}")
+            anomaly_distribution = []
         
         # Severity distribution
-        severity_distribution = db.session.query(
-            Alert.severity,
-            func.count(Alert.id).label('count')
-        ).filter_by(status='open').group_by(Alert.severity).all()
+        try:
+            severity_distribution = db.session.query(
+                Alert.severity,
+                func.count(Alert.id).label('count')
+            ).filter_by(status='open').group_by(Alert.severity).all()
+            # Convert to list of lists for JSON serialization
+            severity_distribution = [[severity or 'Unknown', count] for severity, count in severity_distribution]
+        except Exception as e:
+            print(f"Error getting severity distribution: {e}")
+            severity_distribution = []
         
         # Recent anomalies (last 10)
-        recent_anomalies = db.session.query(Anomaly, LogEntry).join(
-            LogEntry, Anomaly.log_entry_id == LogEntry.id
-        ).order_by(desc(Anomaly.created_at)).limit(10).all()
+        try:
+            recent_anomalies = db.session.query(Anomaly, LogEntry).join(
+                LogEntry, Anomaly.log_entry_id == LogEntry.id
+            ).order_by(desc(Anomaly.created_at)).limit(10).all()
+        except Exception as e:
+            print(f"Error getting recent anomalies: {e}")
+            recent_anomalies = []
         
         return render_template('dashboard.html',
                              stats=stats,
@@ -79,7 +101,16 @@ def index():
                              recent_anomalies=recent_anomalies)
                              
     except Exception as e:
-        return render_template('dashboard.html', error=str(e))
+        print(f"Dashboard error: {e}")
+        db.session.rollback()
+        # Return dashboard with safe empty data
+        return render_template('dashboard.html', 
+                             error=str(e),
+                             stats={'total_logs': 0, 'logs_24h': 0, 'total_anomalies': 0, 'anomalies_24h': 0, 'open_alerts': 0, 'critical_alerts': 0},
+                             hourly_logs=[],
+                             anomaly_distribution=[],
+                             severity_distribution=[],
+                             recent_anomalies=[])
 
 @dashboard_bp.route('/alerts')
 @login_required

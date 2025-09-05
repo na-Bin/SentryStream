@@ -47,10 +47,28 @@ def index():
         if search:
             query = query.filter(LogEntry.message.contains(search))
         
-        # Paginate
-        logs = query.order_by(desc(LogEntry.timestamp)).paginate(
-            page=page, per_page=50, error_out=False
-        )
+        # Paginate - Handle PostgreSQL compatibility
+        try:
+            ordered_query = query.order_by(desc(LogEntry.timestamp))
+            total = ordered_query.count()
+            logs = ordered_query.offset((page - 1) * 50).limit(50).all()
+            
+            # Create a simple pagination-like object
+            class SimplePagination:
+                def __init__(self, items, page, per_page, total):
+                    self.items = items
+                    self.page = page
+                    self.per_page = per_page
+                    self.total = total
+                    self.has_prev = page > 1
+                    self.has_next = (page - 1) * per_page + len(items) < total
+                    self.prev_num = page - 1 if self.has_prev else None
+                    self.next_num = page + 1 if self.has_next else None
+            
+            logs = SimplePagination(logs, page, 50, total)
+        except Exception as e:
+            print(f"Error paginating logs: {e}")
+            logs = SimplePagination([], 1, 50, 0)
         
         # Get unique sources and levels for filters
         sources = [s[0] for s in db.session.query(distinct(LogEntry.source)).all()]
