@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - SIEM System{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1><i class="fas fa-tachometer-alt me-2"></i>Security Dashboard</h1>
+        <div>
+            <button class="btn btn-outline-primary" onclick="refreshDashboard()">
+                <i class="fas fa-sync-alt me-1"></i>Refresh
+            </button>
+        </div>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-danger">
+        <i class="fas fa-exclamation-triangle me-2"></i>{{ error }}
+    </div>
+    {% else %}
+
+    <!-- Statistics Cards -->
+    <div class="row mb-4">
+        <div class="col-lg-3 col-md-6 mb-3">
+            <div class="card bg-primary text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="mb-0">{{ stats.total_logs or 0 }}</h4>
+                            <small>Total Logs</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-file-alt fa-2x opacity-75"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <small>{{ stats.logs_24h or 0 }} in last 24h</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-md-6 mb-3">
+            <div class="card bg-warning text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="mb-0">{{ stats.total_anomalies or 0 }}</h4>
+                            <small>Anomalies Detected</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-exclamation-circle fa-2x opacity-75"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <small>{{ stats.anomalies_24h or 0 }} in last 24h</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-md-6 mb-3">
+            <div class="card bg-info text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="mb-0">{{ stats.open_alerts or 0 }}</h4>
+                            <small>Open Alerts</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-bell fa-2x opacity-75"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <small>{{ stats.critical_alerts or 0 }} critical</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-3 col-md-6 mb-3">
+            <div class="card bg-success text-white">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h4 class="mb-0">Online</h4>
+                            <small>System Status</small>
+                        </div>
+                        <div class="align-self-center">
+                            <i class="fas fa-heartbeat fa-2x opacity-75"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <small>All systems operational</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts Row -->
+    <div class="row mb-4">
+        <div class="col-lg-8 mb-3">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-chart-line me-2"></i>Log Volume (24 Hours)</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="logVolumeChart" height="100"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4 mb-3">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-chart-pie me-2"></i>Detection Algorithms</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="algorithmChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Anomalies and Severity Distribution -->
+    <div class="row">
+        <div class="col-lg-8 mb-3">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h5><i class="fas fa-exclamation-triangle me-2"></i>Recent Anomalies</h5>
+                    <a href="{{ url_for('dashboard.alerts') }}" class="btn btn-sm btn-outline-primary">View All</a>
+                </div>
+                <div class="card-body">
+                    {% if recent_anomalies %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Source</th>
+                                    <th>Algorithm</th>
+                                    <th>Severity</th>
+                                    <th>Message</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for anomaly, log_entry in recent_anomalies %}
+                                <tr>
+                                    <td>{{ anomaly.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+                                    <td><span class="badge bg-secondary">{{ log_entry.source }}</span></td>
+                                    <td><span class="badge bg-info">{{ anomaly.algorithm }}</span></td>
+                                    <td>
+                                        <span
+                                            class="badge bg-{{ 'danger' if anomaly.severity == 'critical' else 'warning' if anomaly.severity == 'high' else 'info' }}">
+                                            {{ anomaly.severity.title() }}
+                                        </span>
+                                    </td>
+                                    <td>{{ log_entry.message[:80] }}{% if log_entry.message|length > 80 %}...{% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="text-center text-muted py-4">
+                        <i class="fas fa-check-circle fa-3x mb-3"></i>
+                        <p>No recent anomalies detected</p>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4 mb-3">
+            <div class="card">
+                <div class="card-header">
+                    <h5><i class="fas fa-chart-bar me-2"></i>Severity Distribution</h5>
+                </div>
+                <div class="card-body">
+                    <canvas id="severityChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        // Log Volume Chart
+        const hourlyData = {{ hourly_logs| tojson | safe
+    }};
+    const hours = Array.from({ length: 24 }, (_, i) => i.toString().padStart(2, '0'));
+    const logCounts = hours.map(hour => {
+        const found = hourlyData.find(item => item[0] === hour);
+        return found ? found[1] : 0;
+    });
+
+    initLogVolumeChart(hours, logCounts);
+
+    // Algorithm Distribution Chart
+    const algorithmData = {{ anomaly_distribution| tojson | safe }};
+    if (algorithmData && algorithmData.length > 0) {
+        const algorithms = algorithmData.map(item => item[0]);
+        const counts = algorithmData.map(item => item[1]);
+        initAlgorithmChart(algorithms, counts);
+    }
+
+    // Severity Distribution Chart
+    const severityData = {{ severity_distribution| tojson | safe }};
+    if (severityData && severityData.length > 0) {
+        const severities = severityData.map(item => item[0]);
+        const severityCounts = severityData.map(item => item[1]);
+        initSeverityChart(severities, severityCounts);
+    }
+});
+
+    function refreshDashboard() {
+        location.reload();
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,314 @@
+{% extends "base.html" %}
+
+{% block title %}Logs - SIEM System{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h1><i class="fas fa-file-alt me-2"></i>Log Management</h1>
+        <div>
+            {% if current_user.role.name in ['admin', 'analyst'] %}
+            <button class="btn btn-warning me-2" onclick="analyzeUnprocessed()">
+                <i class="fas fa-brain me-1"></i>Analyze Logs
+            </button>
+            {% if current_user.role.name == 'admin' %}
+            <button class="btn btn-info me-2" onclick="retrainModels()">
+                <i class="fas fa-cogs me-1"></i>Retrain Models
+            </button>
+            {% endif %}
+            <a href="{{ url_for('logs.upload') }}" class="btn btn-primary me-2">
+                <i class="fas fa-upload me-1"></i>Upload Logs
+            </a>
+            {% endif %}
+            <a href="{{ url_for('logs.export_logs') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-download me-1"></i>Export
+            </a>
+        </div>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-danger">
+        <i class="fas fa-exclamation-triangle me-2"></i>{{ error }}
+    </div>
+    {% else %}
+
+    <!-- Filters -->
+    <div class="card mb-4">
+        <div class="card-body">
+            <form method="GET" class="row g-3">
+                <div class="col-md-3">
+                    <label for="source" class="form-label">Source</label>
+                    <select class="form-select" id="source" name="source">
+                        <option value="">All Sources</option>
+                        {% for source in sources %}
+                        <option value="{{ source }}" {% if source == source_filter %}selected{% endif %}>
+                            {{ source }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="col-md-2">
+                    <label for="level" class="form-label">Level</label>
+                    <select class="form-select" id="level" name="level">
+                        <option value="">All Levels</option>
+                        {% for level in levels %}
+                        <option value="{{ level }}" {% if level == level_filter %}selected{% endif %}>
+                            {{ level }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="col-md-5">
+                    <label for="search" class="form-label">Search Message</label>
+                    <input type="text" class="form-control" id="search" name="search" 
+                           value="{{ search }}" placeholder="Search in log messages...">
+                </div>
+                
+                <div class="col-md-2 d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary me-2">
+                        <i class="fas fa-search me-1"></i>Filter
+                    </button>
+                    <a href="{{ url_for('logs.index') }}" class="btn btn-outline-secondary">Clear</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Log Entries -->
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h5><i class="fas fa-list me-2"></i>Log Entries</h5>
+            <small class="text-muted">
+                Showing {{ logs.items|length }} of {{ logs.total }} entries
+            </small>
+        </div>
+        <div class="card-body">
+            {% if logs.items %}
+            <div class="table-responsive">
+                <table class="table table-hover" id="logsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 150px;">Timestamp</th>
+                            <th style="width: 120px;">Source</th>
+                            <th style="width: 80px;">Level</th>
+                            <th>Message</th>
+                            <th style="width: 100px;">Anomalies</th>
+                            <th style="width: 80px;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in logs.items %}
+                        <tr class="{% if log.anomalies %}table-warning{% endif %}">
+                            <td>
+                                <small>{{ log.timestamp.strftime('%Y-%m-%d') }}</small><br>
+                                <small class="text-muted">{{ log.timestamp.strftime('%H:%M:%S') }}</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary">{{ log.source }}</span>
+                            </td>
+                            <td>
+                                <span class="badge bg-{{ 'danger' if log.level == 'ERROR' else 'warning' if log.level == 'WARNING' else 'info' if log.level == 'INFO' else 'secondary' }}">
+                                    {{ log.level }}
+                                </span>
+                            </td>
+                            <td>
+                                <div class="log-message">
+                                    {{ log.message[:200] }}{% if log.message|length > 200 %}...{% endif %}
+                                </div>
+                            </td>
+                            <td>
+                                {% if log.anomalies %}
+                                {% for anomaly in log.anomalies %}
+                                <span class="badge bg-{{ 'danger' if anomaly.severity == 'critical' else 'warning' if anomaly.severity == 'high' else 'info' }} me-1 mb-1">
+                                    {{ anomaly.algorithm[:3].upper() }}
+                                </span>
+                                {% endfor %}
+                                {% else %}
+                                <span class="text-muted">-</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button class="btn btn-sm btn-outline-primary" onclick="viewLogDetails({{ log.id }})">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination -->
+            {% if logs.pages > 1 %}
+            <nav aria-label="Log pagination" class="mt-3">
+                <ul class="pagination justify-content-center">
+                    {% if logs.has_prev %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('logs.index', page=logs.prev_num, source=source_filter, level=level_filter, search=search) }}">Previous</a>
+                    </li>
+                    {% endif %}
+                    
+                    {% for page_num in logs.iter_pages() %}
+                        {% if page_num %}
+                            {% if page_num != logs.page %}
+                            <li class="page-item">
+                                <a class="page-link" href="{{ url_for('logs.index', page=page_num, source=source_filter, level=level_filter, search=search) }}">{{ page_num }}</a>
+                            </li>
+                            {% else %}
+                            <li class="page-item active">
+                                <span class="page-link">{{ page_num }}</span>
+                            </li>
+                            {% endif %}
+                        {% else %}
+                        <li class="page-item disabled">
+                            <span class="page-link">...</span>
+                        </li>
+                        {% endif %}
+                    {% endfor %}
+                    
+                    {% if logs.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="{{ url_for('logs.index', page=logs.next_num, source=source_filter, level=level_filter, search=search) }}">Next</a>
+                    </li>
+                    {% endif %}
+                </ul>
+            </nav>
+            {% endif %}
+            
+            {% else %}
+            <div class="text-center text-muted py-4">
+                <i class="fas fa-search fa-3x mb-3"></i>
+                <p>No log entries found matching your criteria</p>
+                {% if current_user.role.name in ['admin', 'analyst'] %}
+                <a href="{{ url_for('logs.upload') }}" class="btn btn-primary">
+                    <i class="fas fa-upload me-1"></i>Upload Logs
+                </a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% endif %}
+</div>
+
+<!-- Log Details Modal -->
+<div class="modal fade" id="logDetailsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Log Entry Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="logDetailsContent">
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/logs.js') }}"></script>
+<script>
+function analyzeUnprocessed() {
+    if (confirm('This will analyze unprocessed logs for anomalies. Continue?')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ url_for("logs.analyze") }}';
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+function retrainModels() {
+    if (confirm('This will retrain all anomaly detection models. This may take a while. Continue?')) {
+        const form = document.createElement('form');
+        form.method = 'POST';
+        form.action = '{{ url_for("logs.retrain_models") }}';
+        document.body.appendChild(form);
+        form.submit();
+    }
+}
+
+function viewLogDetails(logId) {
+    const modal = new bootstrap.Modal(document.getElementById('logDetailsModal'));
+    const content = document.getElementById('logDetailsContent');
+    
+    // Show loading spinner
+    content.innerHTML = `
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    `;
+    
+    modal.show();
+    
+    // Fetch log details
+    fetch(`{{ url_for('logs.api_log_detail', log_id=0) }}`.replace('0', logId))
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                content.innerHTML = `<div class="alert alert-danger">${data.error}</div>`;
+                return;
+            }
+            
+            let anomaliesHtml = '';
+            if (data.anomalies && data.anomalies.length > 0) {
+                anomaliesHtml = `
+                    <h6>Anomalies Detected:</h6>
+                    <div class="mb-3">
+                        ${data.anomalies.map(anomaly => `
+                            <div class="alert alert-warning mb-2">
+                                <strong>${anomaly.algorithm}</strong> 
+                                (Score: ${anomaly.score.toFixed(3)}, Severity: ${anomaly.severity})
+                                <br><small>${anomaly.description}</small>
+                            </div>
+                        `).join('')}
+                    </div>
+                `;
+            }
+            
+            content.innerHTML = `
+                <div class="row">
+                    <div class="col-md-6">
+                        <strong>Timestamp:</strong><br>
+                        ${new Date(data.timestamp).toLocaleString()}
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Source:</strong><br>
+                        <span class="badge bg-secondary">${data.source}</span>
+                    </div>
+                    <div class="col-md-3">
+                        <strong>Level:</strong><br>
+                        <span class="badge bg-info">${data.level}</span>
+                    </div>
+                </div>
+                <hr>
+                <div class="mb-3">
+                    <strong>Message:</strong><br>
+                    <div class="bg-dark p-3 rounded">
+                        <code>${data.message}</code>
+                    </div>
+                </div>
+                ${anomaliesHtml}
+                <div class="mb-3">
+                    <strong>Raw Data:</strong><br>
+                    <pre class="bg-dark p-3 rounded"><code>${data.raw_data}</code></pre>
+                </div>
+            `;
+        })
+        .catch(error => {
+            content.innerHTML = `<div class="alert alert-danger">Error loading log details: ${error.message}</div>`;
+        });
+}
+</script>
+{% endblock %}

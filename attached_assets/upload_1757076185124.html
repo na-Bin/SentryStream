@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Logs - SIEM System{% endblock %}
+
+{% block content %}
+<div class="container py-4">
+    <div class="row justify-content-center">
+        <div class="col-lg-8">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1><i class="fas fa-upload me-2"></i>Upload Log Files</h1>
+                <a href="{{ url_for('logs.index') }}" class="btn btn-outline-secondary">
+                    <i class="fas fa-arrow-left me-1"></i>Back to Logs
+                </a>
+            </div>
+
+            <div class="card">
+                <div class="card-body">
+                    <form method="POST" enctype="multipart/form-data" id="uploadForm">
+                        <div class="mb-4">
+                            <label for="file" class="form-label">
+                                <i class="fas fa-file me-1"></i>Select Log File
+                            </label>
+                            <input type="file" class="form-control form-control-lg" id="file" name="file" 
+                                   accept=".txt,.log,.csv,.json,.syslog" required>
+                            <div class="form-text">
+                                Supported formats: TXT, LOG, CSV, JSON, SYSLOG (Max size: 16MB)
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="source_name" class="form-label">
+                                <i class="fas fa-server me-1"></i>Source Name
+                            </label>
+                            <input type="text" class="form-control" id="source_name" name="source_name" 
+                                   placeholder="e.g., web-server-01, firewall, application" required>
+                            <div class="form-text">
+                                Identifier for the system or application that generated these logs
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="file_format" class="form-label">
+                                <i class="fas fa-cog me-1"></i>File Format
+                            </label>
+                            <select class="form-select" id="file_format" name="file_format">
+                                <option value="auto">Auto-detect</option>
+                                <option value="json">JSON / JSON Lines</option>
+                                <option value="csv">CSV (Comma Separated Values)</option>
+                                <option value="syslog">Syslog / Plain Text</option>
+                            </select>
+                            <div class="form-text">
+                                Select the format of your log file. Auto-detection works for most files.
+                            </div>
+                        </div>
+
+                        <div class="d-grid">
+                            <button type="submit" class="btn btn-primary btn-lg">
+                                <i class="fas fa-upload me-2"></i>Upload and Process
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Upload Guidelines -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5><i class="fas fa-info-circle me-2"></i>Upload Guidelines</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>Supported File Formats:</h6>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-check text-success me-1"></i><strong>JSON:</strong> Single object or array of log objects</li>
+                                <li><i class="fas fa-check text-success me-1"></i><strong>JSON Lines:</strong> One JSON object per line</li>
+                                <li><i class="fas fa-check text-success me-1"></i><strong>CSV:</strong> Structured data with headers</li>
+                                <li><i class="fas fa-check text-success me-1"></i><strong>Syslog:</strong> Standard syslog format</li>
+                                <li><i class="fas fa-check text-success me-1"></i><strong>Plain Text:</strong> One log entry per line</li>
+                            </ul>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Expected Fields:</h6>
+                            <ul class="list-unstyled">
+                                <li><i class="fas fa-clock text-info me-1"></i><strong>Timestamp:</strong> When the event occurred</li>
+                                <li><i class="fas fa-tag text-info me-1"></i><strong>Level:</strong> INFO, WARNING, ERROR, etc.</li>
+                                <li><i class="fas fa-comment text-info me-1"></i><strong>Message:</strong> The log message content</li>
+                                <li><i class="fas fa-server text-info me-1"></i><strong>Source:</strong> Origin system (optional)</li>
+                            </ul>
+                        </div>
+                    </div>
+                    
+                    <div class="alert alert-info mt-3">
+                        <i class="fas fa-lightbulb me-2"></i>
+                        <strong>Tip:</strong> After uploading, use the "Analyze Logs" function to run anomaly detection 
+                        on your new data. The AI models will identify unusual patterns and potential security threats.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Example Formats -->
+            <div class="card mt-4">
+                <div class="card-header">
+                    <h5><i class="fas fa-code me-2"></i>Example Formats</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <h6>JSON Format:</h6>
+                            <pre class="bg-dark p-3 rounded"><code>{
+  "timestamp": "2023-12-01T10:30:00Z",
+  "level": "ERROR",
+  "source": "web-server",
+  "message": "Failed to connect to database"
+}</code></pre>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Syslog Format:</h6>
+                            <pre class="bg-dark p-3 rounded"><code>Dec  1 10:30:00 web-server nginx[1234]: Failed login attempt from 192.168.1.100</code></pre>
+                        </div>
+                    </div>
+                    <div class="row mt-3">
+                        <div class="col-md-6">
+                            <h6>CSV Format:</h6>
+                            <pre class="bg-dark p-3 rounded"><code>timestamp,level,source,message
+2023-12-01 10:30:00,ERROR,web-server,Database connection failed</code></pre>
+                        </div>
+                        <div class="col-md-6">
+                            <h6>Plain Text Format:</h6>
+                            <pre class="bg-dark p-3 rounded"><code>2023-12-01 10:30:00 ERROR Database connection timeout</code></pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('uploadForm').addEventListener('submit', function(e) {
+    const fileInput = document.getElementById('file');
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    
+    if (fileInput.files[0]) {
+        // Show processing state
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>Processing...';
+    }
+});
+
+// Auto-fill source name based on filename
+document.getElementById('file').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    const sourceInput = document.getElementById('source_name');
+    
+    if (file && !sourceInput.value) {
+        // Extract meaningful name from filename
+        let sourceName = file.name
+            .replace(/\.[^/.]+$/, "") // Remove extension
+            .replace(/[_-]/g, ' ')    // Replace underscores/hyphens with spaces
+            .replace(/\d{8}_\d{6}_/, '') // Remove timestamp prefixes
+            .trim();
+        
+        if (sourceName) {
+            sourceInput.value = sourceName;
+        }
+    }
+});
+</script>
+{% endblock %}
