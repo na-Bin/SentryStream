@@ -6,12 +6,24 @@ from db_models import db, SyslogServer, AuditLog
 from services.syslog_client import SyslogService
 from datetime import datetime
 
+def get_user_role_name():
+    """Safely get the current user's role name"""
+    try:
+        if current_user and current_user.is_authenticated and hasattr(current_user, 'role') and current_user.role:
+            return current_user.role.name
+        return None
+    except Exception as e:
+        print(f"Error getting user role: {e}")
+        db.session.rollback()
+        return None
+
 realtime_bp = Blueprint('realtime', __name__)
 
 @realtime_bp.route('/')
 @login_required
 def index():
-    if current_user.role.name not in ['admin', 'analyst']:
+    user_role = get_user_role_name()
+    if not user_role or user_role not in ['admin', 'analyst']:
         flash('You do not have permission to access real-time monitoring.', 'error')
         return redirect(url_for('dashboard.index'))
     
@@ -24,7 +36,8 @@ def index():
 @realtime_bp.route('/add_server', methods=['POST'])
 @login_required
 def add_server():
-    if current_user.role.name not in ['admin', 'analyst']:
+    user_role = get_user_role_name()
+    if not user_role or user_role not in ['admin', 'analyst']:
         flash('You do not have permission to add syslog servers.', 'error')
         return redirect(url_for('realtime.index'))
     

@@ -38,7 +38,7 @@ class User(UserMixin, db.Model):
     # Relationships
     audit_logs = db.relationship('AuditLog', backref='user', lazy='dynamic')
     
-    def __init__(self, username=None, email=None, password_hash=None, role=None, is_active=True, **kwargs):
+    def __init__(self, username=None, email=None, password_hash=None, role=None, role_id=None, is_active=True, **kwargs):
         super().__init__(**kwargs)
         if username:
             self.username = username
@@ -48,6 +48,8 @@ class User(UserMixin, db.Model):
             self.password_hash = password_hash
         if role:
             self.role = role
+        if role_id:
+            self.role_id = role_id
         if is_active is not None:
             self.is_active = is_active
     

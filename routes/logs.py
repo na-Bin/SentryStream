@@ -12,6 +12,17 @@ from db_models import db, LogEntry, Anomaly, AuditLog
 from services.anomaly_detector import AnomalyDetector
 from services.log_parser import LogParser
 
+def get_user_role_name():
+    """Safely get the current user's role name"""
+    try:
+        if current_user and current_user.is_authenticated and hasattr(current_user, 'role') and current_user.role:
+            return current_user.role.name
+        return None
+    except Exception as e:
+        print(f"Error getting user role: {e}")
+        db.session.rollback()
+        return None
+
 logs_bp = Blueprint('logs', __name__)
 
 @logs_bp.route('/')
@@ -59,7 +70,8 @@ def index():
 @logs_bp.route('/upload', methods=['GET', 'POST'])
 @login_required
 def upload():
-    if current_user.role.name not in ['admin', 'analyst']:
+    user_role = get_user_role_name()
+    if not user_role or user_role not in ['admin', 'analyst']:
         flash('You do not have permission to upload logs.', 'error')
         return redirect(url_for('logs.index'))
     

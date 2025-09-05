@@ -4,12 +4,24 @@ from werkzeug.security import generate_password_hash
 from sqlalchemy import desc, distinct
 from db_models import db, User, Role, AuditLog
 
+def get_user_role_name():
+    """Safely get the current user's role name"""
+    try:
+        if current_user and current_user.is_authenticated and hasattr(current_user, 'role') and current_user.role:
+            return current_user.role.name
+        return None
+    except Exception as e:
+        print(f"Error getting user role: {e}")
+        db.session.rollback()
+        return None
+
 users_bp = Blueprint('users', __name__)
 
 @users_bp.route('/')
 @login_required
 def index():
-    if current_user.role.name != 'admin':
+    user_role = get_user_role_name()
+    if not user_role or user_role != 'admin':
         flash('You do not have permission to access user management.', 'error')
         return redirect(url_for('dashboard.index'))
     
@@ -53,7 +65,8 @@ def index():
 @users_bp.route('/audit')
 @login_required
 def audit():
-    if current_user.role.name != 'admin':
+    user_role = get_user_role_name()
+    if not user_role or user_role != 'admin':
         flash('You do not have permission to access audit logs.', 'error')
         return redirect(url_for('dashboard.index'))
     

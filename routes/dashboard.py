@@ -1,14 +1,31 @@
-from flask import Blueprint, render_template, request
+from flask import Blueprint, render_template, request, flash, redirect, url_for
 from flask_login import login_required, current_user
 from sqlalchemy import func, desc
 from datetime import datetime, timedelta
 from db_models import db, LogEntry, Anomaly, Alert
+
+def get_user_role_name():
+    """Safely get the current user's role name"""
+    try:
+        if current_user and current_user.is_authenticated and hasattr(current_user, 'role') and current_user.role:
+            return current_user.role.name
+        return None
+    except Exception as e:
+        print(f"Error getting user role: {e}")
+        db.session.rollback()
+        return None
 
 dashboard_bp = Blueprint('dashboard', __name__)
 
 @dashboard_bp.route('/')
 @login_required
 def index():
+    # Check user permissions
+    user_role = get_user_role_name()
+    if not user_role or user_role not in ['admin', 'analyst', 'viewer']:
+        flash('You do not have permission to access this page.', 'error')
+        return redirect(url_for('auth.login'))
+    
     try:
         # Calculate statistics
         stats = {}
@@ -67,6 +84,12 @@ def index():
 @dashboard_bp.route('/alerts')
 @login_required
 def alerts():
+    # Check user permissions
+    user_role = get_user_role_name()
+    if not user_role or user_role not in ['admin', 'analyst']:
+        flash('You do not have permission to access alerts.', 'error')
+        return redirect(url_for('dashboard.index'))
+    
     try:
         page = request.args.get('page', 1, type=int)
         status_filter = request.args.get('status', 'all')

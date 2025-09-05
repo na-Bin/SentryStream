@@ -53,7 +53,13 @@ app.register_blueprint(realtime_bp, url_prefix='/realtime')
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    from sqlalchemy.orm import joinedload
+    try:
+        return User.query.options(joinedload(User.role)).get(int(user_id))
+    except Exception as e:
+        logging.error(f"Error loading user {user_id}: {e}")
+        db.session.rollback()
+        return None
 
 @app.route('/')
 def index():
@@ -73,26 +79,32 @@ def create_default_data():
             viewer_role = Role(name='viewer', description='Read-only access')
             
             db.session.add_all([admin_role, analyst_role, viewer_role])
-            db.session.commit()
+            db.session.flush()  # Flush to get IDs
             
         # Create default admin user
         if not User.query.filter_by(username='admin').first():
             from werkzeug.security import generate_password_hash
             admin_role = Role.query.filter_by(name='admin').first()
-            admin_user = User(
-                username='admin',
-                email='admin@siem.local',
-                password_hash=generate_password_hash('admin123'),
-                role=admin_role,
-                is_active=True
-            )
-            db.session.add(admin_user)
-            db.session.commit()
-            logging.info("Default admin user created: admin/admin123")
+            if admin_role:
+                admin_user = User(
+                    username='admin',
+                    email='admin@siem.local',
+                    password_hash=generate_password_hash('admin123'),
+                    role_id=admin_role.id,  # Use role_id instead of role object
+                    is_active=True
+                )
+                db.session.add(admin_user)
+                db.session.commit()
+                logging.info("Default admin user created: admin/admin123")
+            else:
+                logging.error("Admin role not found, cannot create admin user")
             
     except Exception as e:
         logging.error(f"Error creating default data: {e}")
         db.session.rollback()
+        # Try to create a clean session
+        db.session.close()
+        db.session.remove() if hasattr(db.session, 'remove') else None
 
 with app.app_context():
     db.create_all()
